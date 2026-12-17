@@ -1,0 +1,26 @@
+# dependencies
+node_modules/
+
+# packaged app and downloaded Electron zips
+outputs/
+electron-zip/
+*.zip
+
+# notes and window state, kept next to the program
+data.json
+.node-persist/
+
+# logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# other package managers
+package-lock.json
+yarn.lock
+
+# editor and OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

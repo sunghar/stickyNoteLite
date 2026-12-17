@@ -107,8 +107,8 @@ function deleteItem() {
 function doneItem() {
     var parentDiv = document.getElementById(event.target.id);
     var textDiv = parentDiv.querySelector('div');
-    textDiv.style.textDecoration = 'line-through';
-    textDiv.style.textDecorationColor = 'red';
+    textDiv.style.textDecoration = '';
+    textDiv.style.textDecorationColor = '';
     textDiv.setAttribute("done", "true");
     currentDataStatus = DataUpdateStatus.UPDATED;
 }

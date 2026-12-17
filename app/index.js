@@ -2,25 +2,35 @@
 
 'use strict';
 
-const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog } = require('electron');
-const nodePersist = require('node-persist');
+const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog, screen } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
-let store = nodePersist.create();
 let mainWindow;
 let trayIcon;
+let applyingBounds = false;
+let windowSaveTimer = null;
+
+// One window, no spare renderer, and a small V8 heap. Chromium itself still
+// keeps a baseline; this only caps the JavaScript heaps.
+app.commandLine.appendSwitch('renderer-process-limit', '1');
+app.commandLine.appendSwitch('js-flags', '--max-old-space-size=64');
+app.commandLine.appendSwitch(
+	'disable-features',
+	'SpareRendererForSitePerProcess,BackForwardCache,Translate,MediaRouter,OptimizationHints'
+);
+
 app.on('window-all-closed', function () {
 	if (process.platform != 'darwin') {
 		app.quit();
 	}
 });
 app.on('ready', async () => {
-	await store.init();
 	mainWindow = new BrowserWindow({
-		icon: 'src/icon.ico',
+		icon: path.join(__dirname, 'src/icon.ico'),
 		width: 300,
 		height: 600,
+		show: false,
 		frame: false,
 		skipTaskbar: true,
 		transparent: true,
@@ -32,14 +42,20 @@ app.on('ready', async () => {
 		closable: true,
 		webPreferences: {
 			preload: path.join(__dirname, './preload.js'),
-			nodeIntegration: true,
-			contextIsolation: true // 否则页面无法用require
+			nodeIntegration: false,
+			contextIsolation: true,
+			spellcheck: false,
+			backgroundThrottling: true
 		}
 	});
 
-	const position = await store.getItem('window-position');
-	restoreWindowPosition();
+	placeInitialWindow();
+	mainWindow.on('move', scheduleWindowSave);
+	mainWindow.on('resize', scheduleWindowSave);
+	mainWindow.on('moved', saveWindowInfoSync);
+	mainWindow.on('resized', saveWindowInfoSync);
 	mainWindow.loadURL('file://' + __dirname + '/index.html');
+	mainWindow.show();
 	//mainwindow.openDevTools();
 
 	mainWindow.on('closed', async () => {
@@ -100,21 +116,19 @@ app.on('ready', async () => {
 	});
 
 	ipcMain.on('save-data', (event, data) => {
-		const dataString = JSON.stringify(data);
-		const filePath = path.join(process.cwd(), 'data.json');
-		fs.writeFile(filePath, dataString, 'utf8', (err) => {
-			if (err) {
-				console.log('[index.js] data save to file error:', err);
-				event.reply('data-saved', false);
-			} else {
-				console.log('[index.js] data save to file success', filePath);
-				event.reply('data-saved', true);
-			}
-		});
+		try {
+			const next = data && typeof data === 'object' ? data : defaultNoteData();
+			next.window = currentWindowInfo();
+			fs.writeFileSync(dataFilePath(), JSON.stringify(next));
+			event.reply('data-saved', true);
+		} catch (err) {
+			console.log('[index.js] data save to file error:', err);
+			event.reply('data-saved', false);
+		}
 	});
 
 	ipcMain.on('restore-data', (event, targetPath) => {
-		var filePath = path.join(process.cwd(), 'data.json');
+		var filePath = dataFilePath();
 
 		if (targetPath != "") {
 			filePath = targetPath;
@@ -136,19 +150,128 @@ app.on('ready', async () => {
 		});
 	});
 
-	async function restoreWindowPosition() {
-		const position = await store.getItem('window-position');
-		console.log("[index.js] get windows position x:" + position.x + " y:" +position.y);
-		if (position.x && position.y && mainWindow) {
-			mainWindow.setPosition(position.x, position.y,0);
+	function appDirectory() {
+		if (app.isPackaged) {
+			return path.dirname(app.getPath('exe'));
+		}
+		return process.cwd();
+	}
+
+	function dataFilePath() {
+		return path.join(appDirectory(), 'data.json');
+	}
+
+	function defaultNoteData() {
+		return {
+			updateTime: null,
+			datas: {
+				doing: [
+					"Welcome to Sticky Note",
+					"Add a line and press Enter",
+					"Hover a line for actions"
+				],
+				done: []
+			},
+			filePath: "",
+			backgroundColor: "",
+			fontColor: "",
+			fontSize: 16,
+			fontStyle: "normal"
+		};
+	}
+
+	function readNoteData() {
+		try {
+			const data = JSON.parse(fs.readFileSync(dataFilePath(), 'utf8'));
+			return data && typeof data === 'object' ? data : null;
+		} catch (err) {
+			return null;
 		}
 	}
 
+	function currentWindowInfo() {
+		const [x, y] = mainWindow.getPosition();
+		const [width, height] = mainWindow.getSize();
+		return { x, y, width, height };
+	}
+
+	function savedWindowOnScreen(bounds) {
+		const px = bounds.x + bounds.width - 8;
+		const py = bounds.y + 8;
+		return screen.getAllDisplays().some((display) => {
+			const area = display.bounds;
+			return px >= area.x && px < area.x + area.width && py >= area.y && py < area.y + area.height;
+		});
+	}
+
+	function readSavedWindow() {
+		const data = readNoteData();
+		const bounds = data && data.window;
+		if (!bounds) {
+			return null;
+		}
+		const x = Number(bounds.x);
+		const y = Number(bounds.y);
+		const width = Number(bounds.width);
+		const height = Number(bounds.height);
+		if (![x, y, width, height].every(Number.isFinite) || width < 120 || height < 120) {
+			return null;
+		}
+		const next = { x, y, width, height };
+		return savedWindowOnScreen(next) ? next : null;
+	}
+
+	function topRightBounds() {
+		const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds;
+		const [width, height] = mainWindow.getSize();
+		return {
+			x: Math.round(area.x + area.width - width),
+			y: Math.round(area.y),
+			width,
+			height
+		};
+	}
+
+	function placeInitialWindow() {
+		const saved = readSavedWindow();
+		const bounds = saved || topRightBounds();
+		applyingBounds = true;
+		mainWindow.setBounds(bounds);
+		setTimeout(() => {
+			applyingBounds = false;
+		}, 200);
+		saveWindowInfoSync();
+		console.log("[index.js] initial window x:" + bounds.x + " y:" + bounds.y + " w:" + bounds.width + " h:" + bounds.height + (saved ? " restored" : " top-right"));
+	}
+
+	function saveWindowInfoSync() {
+		if (!mainWindow || mainWindow.isDestroyed()) {
+			return;
+		}
+		const data = readNoteData() || defaultNoteData();
+		data.window = currentWindowInfo();
+		try {
+			fs.writeFileSync(dataFilePath(), JSON.stringify(data));
+		} catch (err) {
+			console.log('[index.js] save window error:', err);
+		}
+	}
+
+	function scheduleWindowSave() {
+		if (applyingBounds || !mainWindow || mainWindow.isDestroyed()) {
+			return;
+		}
+		clearTimeout(windowSaveTimer);
+		windowSaveTimer = setTimeout(saveWindowInfoSync, 80);
+	}
+
 	function storeWindowPosition() {
-		const position = mainWindow.getPosition();
-		console.log("[index.js] save windows position x:" + position[0] + " y:" + position[1]);
-		store.setItem('window-position', { x: position[0], y: position[1] });
-		app.quit()
+		if (windowSaveTimer) {
+			clearTimeout(windowSaveTimer);
+			windowSaveTimer = null;
+		}
+		saveWindowInfoSync();
+		app.quit();
 	}
 
 });

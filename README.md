@@ -1,31 +1,25 @@
-### Introduction
+# stickyNoteLite 1.1.0
 
-This sticky notes project implemented based on Electron, available for Windows and Mac platforms. You can refer to the following images for actual effects. Currently, it is not provided on other platforms. It does not support online synchronization.
+Windows 桌面便签。笔记、窗口位置和样式保存在程序旁边的 `data.json`，不上传。
 
-![pic](https://github.com/sunghar/stickyNoteLite/blob/main/img/img.png)
+## 开发
 
-### Project
+```powershell
+pnpm install
+pnpm start
+pnpm run package
+```
 
-The file path tree related to the project is as follows, please refer to it:
+`pnpm run package` 在 `outputs\stickyNote-win32-x64` 生成可运行目录，并在 `outputs\stickyNote-win32-x64.zip` 生成压缩包。
 
+## 安装
 
+在项目目录用管理员身份运行：
 
-`├─.node-persist`
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
 
-`├─app`
+脚本会先编译，再安装到 `C:\Program Files\stickyNoteLite`，并把 `stickyNote.exe` 写入当前用户的开机启动项。
 
-`├─electron`
-
-`├─electron-zip(include electron-v30.0.6-win32-x64.zip)`
-
-`├─node_modules`
-
-`└─outputs`
-
-
-
-
-**packaging:** 		npm run package
-
-**start:** 				npm run start
-
+配置文件是安装目录里的 `data.json`，和 `stickyNote.exe` 放在一起。再次安装不会覆盖已经存在的 `data.json`。安装目录会授予当前用户写入权限，这样开机启动时也能保存笔记和窗口位置。

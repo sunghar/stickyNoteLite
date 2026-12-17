@@ -6,7 +6,11 @@
 var allData = {
     updateTime: null,
     datas: {
-        doing: [],
+        doing: [
+            "Welcome to Sticky Note",
+            "Add a line and press Enter",
+            "Hover a line for actions"
+        ],
         done:[],
     },
     filePath: "",
@@ -81,8 +85,8 @@ function setDataToWindow() {
         var buttonsDiv = createDiv(divId, "buttonList", inner);
         if (index >= doneIndex) {
             contentDiv.setAttribute("done", "true");
-            contentDiv.style.textDecoration = 'line-through';
-            contentDiv.style.textDecorationColor = 'red';
+            contentDiv.style.textDecoration = '';
+            contentDiv.style.textDecorationColor = '';
         }
         itemDiv.appendChild(contentDiv);
         itemDiv.appendChild(buttonsDiv);
