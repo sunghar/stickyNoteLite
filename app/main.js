@@ -106,10 +106,20 @@ function deleteItem() {
 
 function doneItem() {
     var parentDiv = document.getElementById(event.target.id);
-    var textDiv = parentDiv.querySelector('div');
+    var textDiv = parentDiv.querySelector('.item_content');
+    if (!textDiv) {
+        return;
+    }
+    var isDone = textDiv.getAttribute('done') === 'true';
     textDiv.style.textDecoration = '';
     textDiv.style.textDecorationColor = '';
-    textDiv.setAttribute("done", "true");
+    if (isDone) {
+        textDiv.removeAttribute('done');
+        syncDoneToggleButton(parentDiv, false);
+    } else {
+        textDiv.setAttribute('done', 'true');
+        syncDoneToggleButton(parentDiv, true);
+    }
     currentDataStatus = DataUpdateStatus.UPDATED;
 }
 

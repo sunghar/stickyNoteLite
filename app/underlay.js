@@ -79,11 +79,12 @@ function setDataToWindow() {
         }
         itemLength++;
         var divId = "itemId_" + itemLength;
-        var inner = createButtomButtonInner(divId);
+        var isDone = index >= doneIndex;
+        var inner = createButtomButtonInner(divId, isDone);
         var itemDiv = createDiv(divId, "items", "");
         var contentDiv = createDiv(divId, "item_content", element);
         var buttonsDiv = createDiv(divId, "buttonList", inner);
-        if (index >= doneIndex) {
+        if (isDone) {
             contentDiv.setAttribute("done", "true");
             contentDiv.style.textDecoration = '';
             contentDiv.style.textDecorationColor = '';
